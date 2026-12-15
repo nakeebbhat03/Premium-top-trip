@@ -35,7 +35,7 @@ window.exportItineraryPDF=function(){return runExport(async()=>{
  const client=document.getElementById('it-client').value.trim()||'Guest';
  const title=document.getElementById('it-title').value.trim()||'Kashmir Package';
  const filename=client.replace(/[^a-z0-9_-]/gi,'_')+'_Itinerary.pdf';
- const snapshot={id:Date.now().toString(),title:`${client} — ${title}`,meta:`${getActiveDurationText()} • ${document.getElementById('it-tier-select').value}`,createdAt:new Date().toLocaleString('en-IN'),filename,html:sheet.outerHTML};
+ const snapshot={id:Date.now().toString(),title:`${client} — ${title}`,meta:`${getActiveDurationText()} • ${document.getElementById('it-tier-select').value}`,createdAt:new Date().toLocaleString('en-IN'),filename,templateId:sheet.dataset.pdfTemplate||'legacy',html:sheet.outerHTML};
  await exportSnapshot(snapshot.html,filename);
  const list=getAgencyPDFs();list.unshift(snapshot);
  try{localStorage.setItem(`crm_pdfs_${activeAgency.id}`,JSON.stringify(list));renderPastPDFs()}catch(e){alert('PDF download ho gaya, lekin browser storage full hone ki wajah se history save nahi hui.')}
