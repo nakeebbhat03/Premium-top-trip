@@ -51,6 +51,7 @@ async function exportSnapshot(html,filename){
    pdf.addPage([210,actualHeight],actualHeight>=210?'portrait':'landscape');
    pdf.addImage(canvas.toDataURL('image/jpeg',.97),'JPEG',0,0,210,actualHeight,undefined,'FAST');
   }
+  if(longPage&&pdf.link){const bounds=doc.getBoundingClientRect(),factor=210/doc.offsetWidth;doc.querySelectorAll('a[href]').forEach(a=>{let url;try{url=new URL(a.href);if(!['http:','https:','mailto:','tel:'].includes(url.protocol))return}catch(_){return}const rect=a.getBoundingClientRect();if(rect.width&&rect.height)pdf.link((rect.left-bounds.left)*factor,(rect.top-bounds.top)*factor,rect.width*factor,rect.height*factor,{url:url.href})})}
   if(pdf?.setDisplayMode)pdf.setDisplayMode('fullwidth','continuous','UseNone');
   const url=URL.createObjectURL(pdf.output('blob'));const link=document.createElement('a');link.href=url;link.download=filename;link.style.display='none';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  }finally{stage.remove()}
