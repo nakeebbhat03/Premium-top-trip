@@ -5,7 +5,7 @@ const waitFrame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFra
 async function exportSnapshot(html,filename){
  if(typeof window.html2pdf!=='function')throw Error('PDF library load nahi hui. Internet connection check karke page reload karein.');
  const stage=document.createElement('div');stage.className='pdf-export-stage';
- stage.style.cssText='position:absolute;left:0;top:0;width:794px;display:block;visibility:visible;opacity:1;background:#fff;z-index:2147483000;pointer-events:none;';
+ stage.style.cssText='position:fixed;left:0;top:0;width:794px;height:100vh;overflow:auto;display:block;visibility:visible;opacity:1;background:#fff;z-index:2147483000;pointer-events:none;';
  stage.innerHTML=html;const doc=stage.querySelector('.pdf-a4-sheet');
  if(!doc)throw Error('Saved document ka content nahi mila. Please itinerary dobara generate karein.');
  doc.removeAttribute('id');doc.classList.add('pdf-export-document');
@@ -42,11 +42,35 @@ async function exportSnapshot(html,filename){
   for(let i=0;i<pixels.length;i+=stride)if(pixels[i+3]>0&&(pixels[i]<238||pixels[i+1]<238||pixels[i+2]<238))ink++;
   if(ink<20)throw Error('PDF blank render hua. Download rok diya gaya; page refresh karke retry karein.');
   await worker.toPdf();
-  const pdf=await worker.get('pdf');if(pdf?.setDisplayMode)pdf.setDisplayMode('fullwidth','continuous','UseNone');
-  await worker.save();
+  let pdf=await worker.get('pdf');
+  if(longPage){
+   // Create one explicit page from the complete canvas. Avoid html2pdf's
+   // pagination/orientation heuristics and CSS legacy break rules entirely.
+   const actualHeight=canvas.height*210/canvas.width;
+   for(let n=pdf.getNumberOfPages();n>=1;n--)pdf.deletePage(n);
+   pdf.addPage([210,actualHeight],actualHeight>=210?'portrait':'landscape');
+   pdf.addImage(canvas.toDataURL('image/jpeg',.97),'JPEG',0,0,210,actualHeight,undefined,'FAST');
+  }
+  if(pdf?.setDisplayMode)pdf.setDisplayMode('fullwidth','continuous','UseNone');
+  const url=URL.createObjectURL(pdf.output('blob'));const link=document.createElement('a');link.href=url;link.download=filename;link.style.display='none';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  }finally{stage.remove()}
 }
-async function runExport(task){if(busy)return;busy=true;const buttons=[...document.querySelectorAll('button[onclick*="exportItineraryPDF"],button[onclick*="reDownloadCollectionPDF"]')];buttons.forEach(b=>{b.dataset.exportDisabled=String(b.disabled);b.disabled=true;b.setAttribute('aria-busy','true')});try{await task()}catch(e){console.error('PDF export failed:',e);alert(e.message||'PDF export failed. Please try again.')}finally{busy=false;buttons.forEach(b=>{b.disabled=b.dataset.exportDisabled==='true';b.removeAttribute('aria-busy');delete b.dataset.exportDisabled})}}
+function loadingScreen(){
+ const layer=document.createElement('div');layer.id='pdf-generation-overlay';layer.setAttribute('role','status');layer.setAttribute('aria-live','polite');
+ layer.style.cssText='position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(12,28,35,.65);backdrop-filter:blur(5px);touch-action:none;';
+ layer.innerHTML='<style>@keyframes crmPdfSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#pdf-generation-overlay .pdf-spinner{animation:none!important}}</style><div style="background:#fff;color:#183d43;border-radius:22px;padding:30px 25px;width:min(320px,85vw);box-sizing:border-box;text-align:center;box-shadow:0 20px 70px #0004;font-family:Arial,sans-serif"><div class="pdf-spinner" style="width:42px;height:42px;border:4px solid #e3ece8;border-top-color:#386d60;border-radius:50%;margin:0 auto 20px;animation:crmPdfSpin .9s linear infinite"></div><strong style="font-size:21px">Generating PDF…</strong><p style="font-size:14px;line-height:1.6;color:#667875;margin:12px 0 0">Please wait while we prepare your itinerary.</p></div>';
+ layer.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});document.body.append(layer);return layer;
+}
+async function runExport(task){
+ if(busy)return;busy=true;
+ if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+ const x=window.scrollX,y=window.scrollY,bodyOverflow=document.body.style.overflow,htmlOverflow=document.documentElement.style.overflow;
+ document.body.style.overflow='hidden';document.documentElement.style.overflow='hidden';
+ const layer=loadingScreen();
+ const buttons=[...document.querySelectorAll('button[onclick*="exportItineraryPDF"],button[onclick*="reDownloadCollectionPDF"]')];buttons.forEach(b=>{b.dataset.exportDisabled=String(b.disabled);b.disabled=true;b.setAttribute('aria-busy','true')});
+ try{await waitFrame();await task()}catch(e){console.error('PDF export failed:',e);alert(e.message||'PDF export failed. Please try again.')}
+ finally{layer.remove();document.body.style.overflow=bodyOverflow;document.documentElement.style.overflow=htmlOverflow;window.scrollTo(x,y);busy=false;buttons.forEach(b=>{b.disabled=b.dataset.exportDisabled==='true';b.removeAttribute('aria-busy');delete b.dataset.exportDisabled})}
+}
 window.exportItineraryPDF=function(){return runExport(async()=>{
  renderItineraryPDF();
  const sheet=document.getElementById('live-pdf-sheet');
