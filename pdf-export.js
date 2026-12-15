@@ -17,7 +17,7 @@ async function exportSnapshot(html,filename){
   await waitFrame();
   // html2canvas does not reliably honour object-fit. Bake each hotel crop at
   // its actual layout aspect ratio in the temporary export document only.
-  for(const img of doc.querySelectorAll('.pdf-hotel-photos-grid img')){
+  for(const img of doc.querySelectorAll(doc.dataset.pdfTemplate==='organic'?'.pdf-hotel-photos-grid img, .cover-photo-frame img':'.pdf-hotel-photos-grid img')){
    if(!img.naturalWidth||!img.naturalHeight)continue;
    const w=img.clientWidth,h=img.clientHeight;if(!w||!h)continue;
    const ratio=w/h,sourceRatio=img.naturalWidth/img.naturalHeight;
@@ -28,7 +28,7 @@ async function exportSnapshot(html,filename){
    try{img.src=crop.toDataURL('image/jpeg',.95);await img.decode()}catch(error){throw Error('Hotel photo export nahi ho saki. Photo ko Hotels mein dobara upload karke retry karein.')} 
   }
   await waitFrame();
-  const longPage=doc.dataset.pdfTemplate==='signature';
+  const longPage=['signature','organic'].includes(doc.dataset.pdfTemplate);
   const heightMM=Math.ceil(doc.scrollHeight*210/794)+1;
   if(longPage&&heightMM>5000)throw Error('Itinerary single-page PDF limit se lambi hai. Days/photos kam karein ya doosra PDF template choose karein.');
   const options={margin:0,filename,image:{type:'jpeg',quality:.97},html2canvas:{scale:Math.min(2,30000/doc.scrollHeight),useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:longPage?[210,heightMM]:'a4',orientation:'portrait'},pagebreak:longPage?{mode:[]}:{mode:['css','legacy'],avoid:['.pdf-day-card','.pdf-hotel-showcase-item','.pdf-price-row']}};
